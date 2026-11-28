@@ -9,6 +9,7 @@ interface Program {
   projectId?: string;
   title: string;
   reservationOpen: boolean;
+  reservationLimitHours: number;
   isOngoing?: boolean;
   startDate: string;
   endDate: string;
@@ -135,7 +136,11 @@ export default function ReservationPage() {
 
         const remainingCapacity = Math.max(0, slot.maxCapacity - reservedCount);
 
-        const isTimePassed = isReservationTimePassed(selectedDate, slot.time || slot.name || "");
+        const isTimePassed = isReservationTimePassed(
+          selectedDate,
+          slot.time || slot.name || "",
+          selectedProgram.reservationLimitHours,
+        );
 
         const isSoldOut = remainingCapacity <= 0 || isTimePassed;
 
@@ -213,7 +218,14 @@ export default function ReservationPage() {
       return;
     }
 
-    if (!availableDatesSet.has(selectedDate) || isReservationTimePassed(selectedDate, activeSelectedSlot.time || activeSelectedSlot.name)) {
+    if (
+      !availableDatesSet.has(selectedDate) ||
+      isReservationTimePassed(
+        selectedDate,
+        activeSelectedSlot.time || activeSelectedSlot.name,
+        selectedProgram.reservationLimitHours,
+      )
+    ) {
       alert("선택하신 날짜 또는 회차는 현재 예약할 수 없습니다.");
       return;
     }
@@ -428,7 +440,11 @@ export default function ReservationPage() {
               ) : !selectedProgram.availableDates.some((date) => date >= todayStr) ? (
                 <p className="text-sm text-slate-500">현재 예약 가능한 날짜가 없습니다.</p>
               ) : (
-                <p className="text-xs text-slate-500">휴무일은 선택할 수 없습니다. 예약은 프로그램 시작 4시간 전까지 가능합니다.</p>
+                <p className="text-xs text-slate-500">
+                  휴무일은 선택할 수 없습니다.
+                  {selectedProgram.reservationLimitHours > 0
+                    && ` 예약은 프로그램 시작 ${selectedProgram.reservationLimitHours}시간 전까지 가능합니다.`}
+                </p>
               )}
 
               {/* 요일 라벨 */}
@@ -487,7 +503,11 @@ export default function ReservationPage() {
                     <h2 className="text-lg font-bold text-slate-800">회차(시간) 선택</h2>
                     <span className="text-xs text-slate-400 font-medium ml-2">({selectedDate})</span>
                   </div>
-                  <span className="text-xs font-semibold text-amber-600">※ 예약은 프로그램 시작 4시간 전까지만 가능합니다.</span>
+                  {selectedProgram.reservationLimitHours > 0 && (
+                    <span className="text-xs font-semibold text-amber-600">
+                      ※ 예약은 프로그램 시작 {selectedProgram.reservationLimitHours}시간 전까지만 가능합니다.
+                    </span>
+                  )}
                 </div>
 
                 {selectedDateTimeslots.length === 0 ? (

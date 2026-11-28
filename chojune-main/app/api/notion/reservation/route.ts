@@ -47,6 +47,12 @@ function parseGuestCount(value: any): number {
   return 1;
 }
 
+function parseReservationLimitHours(value: any): number {
+  if (value === null || value === undefined || String(value).trim() === "") return 0;
+  const hours = Number(value);
+  return Number.isFinite(hours) && hours > 0 ? hours : 0;
+}
+
 // dataSources 쿼리 헬퍼 (100개 데이터 제한 페이징 처리)
 async function fetchAllDataSources(dataSourceId: string) {
   let results: any[] = [];
@@ -110,6 +116,7 @@ export async function GET() {
         // 예약Open 체크박스
         const resOpenVal = getPropValue(props["예약Open"]) ?? getPropValue(props["예약 Open"]);
         const reservationOpen = Boolean(resOpenVal);
+        const reservationLimitHours = parseReservationLimitHours(getPropValue(props["예약제한시간"]));
 
         const mainDisplayOrder = getMainDisplayOrder(props["메인노출순서"]);
         const isOngoing = mainDisplayOrder !== null;
@@ -138,6 +145,7 @@ export async function GET() {
           projectId,
           title,
           reservationOpen,
+          reservationLimitHours,
           isOngoing,
           mainDisplayOrder,
           startDate: schedule.startDate,
@@ -341,8 +349,18 @@ export async function POST(req: Request) {
     if (!linkedIds.some((id) => [project.id, resolvedCustomProjectId, resolvedProgramTitle].includes(id))) {
       return NextResponse.json({ error: "선택한 프로젝트에 속하지 않는 회차입니다." }, { status: 400 });
     }
-    if (isReservationTimePassed(selectedDate, getText(slotProps["시간"]) || getText(slotProps["회차"]))) {
-      return NextResponse.json({ error: "예약은 프로그램 시작 4시간 전까지만 가능합니다." }, { status: 400 });
+    const reservationLimitHours = parseReservationLimitHours(getPropValue(project.properties["예약제한시간"]));
+    if (
+      isReservationTimePassed(
+        selectedDate,
+        getText(slotProps["시간"]) || getText(slotProps["회차"]),
+        reservationLimitHours,
+      )
+    ) {
+      const error = reservationLimitHours > 0
+        ? `예약은 프로그램 시작 ${reservationLimitHours}시간 전까지만 가능합니다.`
+        : "이미 지난 날짜 또는 시작된 회차는 예약할 수 없습니다.";
+      return NextResponse.json({ error }, { status: 400 });
     }
 
     if (matchedTimeslotPage) {

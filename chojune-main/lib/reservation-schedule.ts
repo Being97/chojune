@@ -78,7 +78,7 @@ export function buildReservationSchedule(
   return schedule;
 }
 
-export function isReservationTimePassed(date: string, time: string, now = new Date()): boolean {
+export function isReservationTimePassed(date: string, time: string, reservationLimitHours: number, now = new Date()): boolean {
   if (!isCalendarDate(date) || date < getKoreaToday(now)) return true;
   const match = time.match(/(\d{1,2}):(\d{2})/);
   if (!match) return false;
@@ -86,5 +86,8 @@ export function isReservationTimePassed(date: string, time: string, now = new Da
   const minute = Number(match[2]);
   if (hour > 23 || minute > 59) return true;
   const start = new Date(`${date}T${String(hour).padStart(2, "0")}:${match[2]}:00+09:00`);
-  return now.getTime() >= start.getTime() - 4 * 60 * 60 * 1000;
+  const limitHours = Number.isFinite(reservationLimitHours) && reservationLimitHours > 0
+    ? reservationLimitHours
+    : 0;
+  return now.getTime() >= start.getTime() - limitHours * 60 * 60 * 1000;
 }
