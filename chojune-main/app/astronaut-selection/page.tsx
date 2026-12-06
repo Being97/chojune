@@ -240,18 +240,6 @@ export default function SpaceExamPage() {
     }
   };
 
-  const restart = () => {
-    window.localStorage.removeItem(CURRENT_SESSION_KEY);
-    setSession(null);
-    setTeamName("");
-    setFinalCode("");
-    setHintCode("");
-    setHintResult(null);
-    setHintError("");
-    setMessage("");
-    setRemaining(EXAM_DURATION_SECONDS);
-  };
-
   if (!hydrated) return null;
 
   return (
@@ -434,10 +422,7 @@ export default function SpaceExamPage() {
               <div className="rounded-2xl bg-white/5 p-4"><span className="block text-[10px] font-bold text-slate-500">힌트</span><strong className="mt-1 block text-lg text-amber-300">{session.usedHints.length}</strong></div>
               <div className="rounded-2xl bg-white/5 p-4"><span className="block text-[10px] font-bold text-slate-500">정답</span><strong className="mt-1 block text-lg text-rose-300">{session.usedAnswers.length}</strong></div>
             </div>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link href="/astronaut-selection/ranking" className="flex-1 rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 px-5 py-4 text-sm font-black text-slate-950">선발 순위 확인</Link>
-              <button onClick={restart} className="flex-1 rounded-2xl border border-white/10 bg-white/5 px-5 py-4 text-sm font-bold text-white">새 팀으로 체험</button>
-            </div>
+            <Link href="/astronaut-selection/ranking" className="mt-8 block w-full rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 px-5 py-4 text-sm font-black text-slate-950">선발 순위 확인</Link>
           </div>
         </section>
       )}
