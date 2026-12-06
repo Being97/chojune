@@ -20,6 +20,41 @@ interface HintLookupResult {
   answer?: string;
 }
 
+async function createRemoteRun(teamName: string) {
+  const response = await fetch("/api/astronaut-selection/runs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ teamName }),
+  });
+  const data = (await response.json()) as { runToken?: string; error?: string };
+
+  if (!response.ok || !data.runToken) {
+    throw new Error(data.error || "게임 기록을 생성하지 못했습니다.");
+  }
+
+  return data.runToken;
+}
+
+async function syncRemoteRun(session: ExamSession) {
+  if (!session.runToken) return;
+
+  const response = await fetch("/api/astronaut-selection/runs", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      runToken: session.runToken,
+      status: session.status,
+      hintCount: session.usedHints.length,
+      answerCount: session.usedAnswers.length,
+    }),
+  });
+  const data = (await response.json()) as { error?: string };
+
+  if (!response.ok) {
+    throw new Error(data.error || "게임 기록을 저장하지 못했습니다.");
+  }
+}
+
 export default function SpaceExamPage() {
   const [teamName, setTeamName] = useState("");
   const [session, setSession] = useState<ExamSession | null>(null);
@@ -31,6 +66,8 @@ export default function SpaceExamPage() {
   const [hintResult, setHintResult] = useState<HintLookupResult | null>(null);
   const [hintError, setHintError] = useState("");
   const [hintLoading, setHintLoading] = useState<"hint" | "answer" | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [finalSubmitting, setFinalSubmitting] = useState(false);
 
   useEffect(() => {
     const restore = window.setTimeout(() => {
@@ -53,6 +90,9 @@ export default function SpaceExamPage() {
         const timedOut = { ...session, status: "timeout" as const, endedAt: Date.now() };
         upsertSession(timedOut);
         setSession(timedOut);
+        void syncRemoteRun(timedOut).catch(() => {
+          setMessage("시간 종료 기록을 서버에 저장하지 못했습니다. 운영자에게 알려 주세요.");
+        });
       }
     };
 
@@ -66,7 +106,7 @@ export default function SpaceExamPage() {
     [remaining],
   );
 
-  const startExam = (event: FormEvent) => {
+  const startExam = async (event: FormEvent) => {
     event.preventDefault();
     const cleanedName = teamName.trim().slice(0, 12);
     if (cleanedName.length < 2) {
@@ -74,20 +114,30 @@ export default function SpaceExamPage() {
       return;
     }
 
-    const newSession: ExamSession = {
-      id: crypto.randomUUID(),
-      teamName: cleanedName,
-      startedAt: Date.now(),
-      status: "playing",
-      usedHints: [],
-      usedAnswers: [],
-    };
-
-    upsertSession(newSession);
-    window.localStorage.setItem(CURRENT_SESSION_KEY, newSession.id);
-    setSession(newSession);
-    setRemaining(EXAM_DURATION_SECONDS);
+    setStarting(true);
     setMessage("");
+
+    try {
+      const runToken = await createRemoteRun(cleanedName);
+      const newSession: ExamSession = {
+        id: crypto.randomUUID(),
+        runToken,
+        teamName: cleanedName,
+        startedAt: Date.now(),
+        status: "playing",
+        usedHints: [],
+        usedAnswers: [],
+      };
+
+      upsertSession(newSession);
+      window.localStorage.setItem(CURRENT_SESSION_KEY, newSession.id);
+      setSession(newSession);
+      setRemaining(EXAM_DURATION_SECONDS);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "게임을 시작하지 못했습니다.");
+    } finally {
+      setStarting(false);
+    }
   };
 
   const requestHintContent = async (type: "hint" | "answer") => {
@@ -136,6 +186,11 @@ export default function SpaceExamPage() {
         };
         upsertSession(updated);
         setSession(updated);
+        try {
+          await syncRemoteRun(updated);
+        } catch {
+          setHintError("내용은 확인됐지만 사용 기록을 서버에 저장하지 못했습니다.");
+        }
       }
     } catch (error) {
       setHintError(error instanceof Error ? error.message : "내용을 불러오지 못했습니다.");
@@ -150,9 +205,9 @@ export default function SpaceExamPage() {
     void requestHintContent("hint");
   };
 
-  const submitFinalCode = (event: FormEvent) => {
+  const submitFinalCode = async (event: FormEvent) => {
     event.preventDefault();
-    if (!session || session.status !== "playing") return;
+    if (!session || session.status !== "playing" || finalSubmitting) return;
 
     if (finalCode.trim().toUpperCase() !== FINAL_CODE) {
       setMessage("인증 코드가 일치하지 않습니다. 네 개의 미션을 다시 확인하세요.");
@@ -160,9 +215,18 @@ export default function SpaceExamPage() {
     }
 
     const completed = { ...session, status: "completed" as const, endedAt: Date.now() };
-    upsertSession(completed);
-    setSession(completed);
+    setFinalSubmitting(true);
     setMessage("");
+
+    try {
+      await syncRemoteRun(completed);
+      upsertSession(completed);
+      setSession(completed);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "완료 기록을 저장하지 못했습니다.");
+    } finally {
+      setFinalSubmitting(false);
+    }
   };
 
   const restart = () => {
@@ -217,8 +281,8 @@ export default function SpaceExamPage() {
             />
             <p className="mt-2 text-xs text-slate-500">2–12자 · 입력한 이름은 현장 순위판에 표시됩니다.</p>
             {message && <p className="mt-4 rounded-xl bg-rose-400/10 px-4 py-3 text-sm font-bold text-rose-300">{message}</p>}
-            <button className="mt-6 w-full rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 px-5 py-4 text-sm font-black text-slate-950 shadow-[0_12px_40px_rgba(34,211,238,0.18)] transition hover:brightness-110 active:scale-[0.98]">
-              선발시험 시작하기 →
+            <button disabled={starting} className="mt-6 w-full rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 px-5 py-4 text-sm font-black text-slate-950 shadow-[0_12px_40px_rgba(34,211,238,0.18)] transition hover:brightness-110 active:scale-[0.98] disabled:cursor-wait disabled:opacity-60">
+              {starting ? "게임 기록 생성 중…" : "선발시험 시작하기 →"}
             </button>
             <div className="mt-5 border-t border-white/10 pt-5 text-center text-[11px] leading-5 text-slate-500">
               시작 버튼을 누르면 타이머가 즉시 작동합니다.<br />팀원 모두 준비되었는지 확인하세요.
@@ -334,7 +398,7 @@ export default function SpaceExamPage() {
                   placeholder="인증 코드 입력"
                   className="w-full rounded-2xl border border-white/10 bg-slate-950/70 px-5 py-4 text-center font-mono text-xl font-black uppercase tracking-[0.2em] text-white outline-none focus:border-violet-400/60"
                 />
-                <button className="mt-3 w-full rounded-2xl bg-white px-5 py-4 text-sm font-black text-slate-950 transition hover:bg-cyan-100 active:scale-[0.98]">인증 코드 전송</button>
+                <button disabled={finalSubmitting} className="mt-3 w-full rounded-2xl bg-white px-5 py-4 text-sm font-black text-slate-950 transition hover:bg-cyan-100 active:scale-[0.98] disabled:cursor-wait disabled:opacity-60">{finalSubmitting ? "완료 기록 저장 중…" : "인증 코드 전송"}</button>
               </form>
             </div>
             {message && <p className="mt-5 rounded-xl bg-rose-400/10 px-4 py-3 text-center text-sm font-bold text-rose-300">{message}</p>}
@@ -353,6 +417,7 @@ export default function SpaceExamPage() {
               {session.status === "completed" ? "우주비행사 선발 완료!" : "선발시험이 종료되었습니다"}
             </h1>
             <p className="mt-3 text-slate-400"><strong className="text-white">{session.teamName}</strong> 팀의 도전 기록이 저장되었습니다.</p>
+            {message && <p className="mt-5 rounded-xl bg-rose-400/10 px-4 py-3 text-sm font-bold text-rose-300">{message}</p>}
             <div className="mt-8 grid grid-cols-3 gap-2">
               <div className="rounded-2xl bg-white/5 p-4"><span className="block text-[10px] font-bold text-slate-500">기록</span><strong className="mt-1 block text-lg text-white">{formatTime(getDurationSeconds(session))}</strong></div>
               <div className="rounded-2xl bg-white/5 p-4"><span className="block text-[10px] font-bold text-slate-500">힌트</span><strong className="mt-1 block text-lg text-amber-300">{session.usedHints.length}</strong></div>

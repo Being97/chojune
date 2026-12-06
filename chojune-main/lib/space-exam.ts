@@ -7,6 +7,7 @@ export type ExamStatus = "playing" | "completed" | "timeout";
 
 export interface ExamSession {
   id: string;
+  runToken?: string;
   teamName: string;
   startedAt: number;
   endedAt?: number;
