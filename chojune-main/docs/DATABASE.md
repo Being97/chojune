@@ -91,3 +91,5 @@ API 응답의 `isOngoing`은 이 숫자의 존재 여부에서 계산하며, 포
 - **환경 변수**:
   - `NEXT_PUBLIC_SUPABASE_URL`
   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+  - `SUPABASE_SECRET_KEY`: 서버 전용 방탈출 기록 생성·수정·조회 키
+  - `ASTRONAUT_SELECTION_ADMIN_PASSWORD`: 우주비행사 선발시험 관리자 페이지 비밀번호. 브라우저에 공개되는 `NEXT_PUBLIC_` 접두사를 사용하지 않으며 로컬 `.env.local`과 Vercel 서버 환경 변수에만 설정

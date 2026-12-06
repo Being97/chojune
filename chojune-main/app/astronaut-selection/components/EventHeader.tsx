@@ -8,10 +8,9 @@ export default function EventHeader() {
         <Image
           src="/chojune_logo-removebg.png"
           alt="CHOJUNE 로고"
-          width={24}
-          height={24}
-          style={{ width: "auto", height: "auto" }}
-          className="object-contain"
+          width={508}
+          height={491}
+          className="h-6 w-auto object-contain"
           priority
         />
         <span>CHOJUNE</span>

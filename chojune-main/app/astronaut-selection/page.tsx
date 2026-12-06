@@ -26,13 +26,24 @@ async function createRemoteRun(teamName: string) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ teamName }),
   });
-  const data = (await response.json()) as { runToken?: string; error?: string };
+  const data = (await response.json()) as {
+    run?: { created_at?: string };
+    runToken?: string;
+    error?: string;
+  };
 
   if (!response.ok || !data.runToken) {
     throw new Error(data.error || "게임 기록을 생성하지 못했습니다.");
   }
 
-  return data.runToken;
+  const startedAt = data.run?.created_at
+    ? new Date(data.run.created_at).getTime()
+    : Number.NaN;
+
+  return {
+    runToken: data.runToken,
+    startedAt: Number.isFinite(startedAt) ? startedAt : Date.now(),
+  };
 }
 
 async function syncRemoteRun(session: ExamSession) {
@@ -118,12 +129,12 @@ export default function SpaceExamPage() {
     setMessage("");
 
     try {
-      const runToken = await createRemoteRun(cleanedName);
+      const { runToken, startedAt } = await createRemoteRun(cleanedName);
       const newSession: ExamSession = {
         id: crypto.randomUUID(),
         runToken,
         teamName: cleanedName,
-        startedAt: Date.now(),
+        startedAt,
         status: "playing",
         usedHints: [],
         usedAnswers: [],
@@ -210,7 +221,7 @@ export default function SpaceExamPage() {
     if (!session || session.status !== "playing" || finalSubmitting) return;
 
     if (finalCode.trim().toUpperCase() !== FINAL_CODE) {
-      setMessage("인증 코드가 일치하지 않습니다. 네 개의 미션을 다시 확인하세요.");
+      setMessage("인증 코드가 일치하지 않습니다.");
       return;
     }
 
