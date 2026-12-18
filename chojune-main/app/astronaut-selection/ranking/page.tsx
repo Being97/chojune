@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import EventHeader from "@/app/astronaut-selection/components/EventHeader";
+import NextEntryNumber from "@/app/astronaut-selection/components/NextEntryNumber";
 import { formatTime } from "@/lib/space-exam";
 
 interface RankingRun {
@@ -122,7 +123,7 @@ export default function RankingPage() {
           </div>
         </div>
 
-        <aside className="lg:sticky lg:top-8">
+        <aside className="space-y-5 lg:sticky lg:top-8">
           <div className="event-glass rounded-2xl p-5">
             <p className="text-[10px] font-bold tracking-[0.18em] text-cyan-300">SELECTION RULE</p>
             <h3 className="mt-1.5 text-base font-black text-white">선발 순위 기준</h3>
@@ -133,6 +134,7 @@ export default function RankingPage() {
             </ol>
             <p className="mt-4 rounded-xl bg-white/5 p-3 text-[10px] leading-4 text-slate-500">30분 안에 완료한 팀만 집계합니다. 스스로 해결한 팀이 우선이며, 같은 조건에서는 빠른 팀이 우선합니다.</p>
           </div>
+          <NextEntryNumber />
         </aside>
       </section>
     </main>
