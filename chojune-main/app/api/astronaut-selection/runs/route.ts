@@ -2,9 +2,13 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { EXAM_DURATION_SECONDS } from "@/lib/space-exam";
+import { getStageRanking, validateStageSubmission } from "@/lib/space-exam-stages";
+import { stageSchemaErrorResponse } from "@/lib/space-exam-schema";
+import { readAllExamPages } from "@/lib/space-exam-pages";
 
 const PROJECT_NAME = "우주비행사 선발시험";
 const TABLE_NAME = "escape_game_runs";
+const RUN_FIELDS = "id, project, team_name, status, hint_count, answer_count, elapsed_tm, created_at, selection_completed_at, leader_completed_at";
 
 type RunStatus = "playing" | "completed" | "timeout";
 
@@ -17,6 +21,8 @@ interface UpdateRunInput {
   status?: unknown;
   hintCount?: unknown;
   answerCount?: unknown;
+  stage?: unknown;
+  code?: unknown;
 }
 
 function getServerConfig() {
@@ -84,25 +90,35 @@ function missingConfigResponse() {
   );
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const config = getServerConfig();
     if (!config) return missingConfigResponse();
 
-    const { data, error } = await config.supabase
+    const authorization = request.headers.get("authorization");
+    if (authorization) {
+      const id = authorization.startsWith("Bearer ")
+        ? verifyRunToken(authorization.slice(7), config.secret) : null;
+      if (!id) return NextResponse.json({ error: "게임 기록을 확인할 수 없습니다." }, { status: 401 });
+      const { data, error } = await config.supabase.from(TABLE_NAME)
+        .select(RUN_FIELDS).eq("id", id).eq("project", PROJECT_NAME).single();
+      const schemaError = stageSchemaErrorResponse(error);
+      if (schemaError) return schemaError;
+      if (error || !data) return NextResponse.json({ error: "게임 기록을 불러오지 못했습니다." }, { status: 404 });
+      return NextResponse.json({ run: data, serverNow: Date.now() }, { headers: { "Cache-Control": "no-store" } });
+    }
+
+    const { data, error } = await readAllExamPages((from, to) => config.supabase
       .from(TABLE_NAME)
-      .select(
-        "id, team_name, hint_count, answer_count, completed_at, created_at",
-      )
+      .select(RUN_FIELDS, { count: "exact" })
       .eq("project", PROJECT_NAME)
-      .eq("status", "completed")
-      .not("completed_at", "is", null)
-      .order("answer_count", { ascending: true })
-      .order("hint_count", { ascending: true })
-      .order("completed_at", { ascending: true })
-      .limit(1000);
+      .or("selection_completed_at.not.is.null,leader_completed_at.not.is.null")
+      .order("id", { ascending: true })
+      .range(from, to));
 
     if (error) {
+      const schemaError = stageSchemaErrorResponse(error);
+      if (schemaError) return schemaError;
       console.error("방탈출 순위 조회 실패:", error);
       return NextResponse.json(
         { error: "순위 기록을 불러오지 못했습니다." },
@@ -110,39 +126,11 @@ export async function GET() {
       );
     }
 
-    const runs = (data ?? [])
-      .flatMap((run) => {
-        const startedAt = new Date(run.created_at).getTime();
-        const completedAt = new Date(run.completed_at).getTime();
-        const durationSeconds = Math.floor((completedAt - startedAt) / 1000);
-
-        if (
-          !Number.isFinite(durationSeconds) ||
-          durationSeconds < 0 ||
-          durationSeconds >= EXAM_DURATION_SECONDS
-        ) {
-          return [];
-        }
-
-        return [
-          {
-            id: String(run.id),
-            teamName: run.team_name,
-            hintCount: run.hint_count ?? 0,
-            answerCount: run.answer_count ?? 0,
-            durationSeconds,
-          },
-        ];
-      })
-      .sort(
-        (a, b) =>
-          a.answerCount - b.answerCount ||
-          a.hintCount - b.hintCount ||
-          a.durationSeconds - b.durationSeconds,
-      );
+    const selectionRuns = getStageRanking(data ?? [], "selection");
+    const leaderRuns = getStageRanking(data ?? [], "leader");
 
     return NextResponse.json(
-      { runs },
+      { selectionRuns, leaderRuns, serverNow: Date.now() },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
@@ -170,21 +158,31 @@ export async function POST(request: Request) {
     const config = getServerConfig();
     if (!config) return missingConfigResponse();
 
+    // Validate the schema before attempting an insert: a missing migration must
+    // never leave an inaccessible run or present a misleading registration error.
+    const { error: schemaReadError } = await config.supabase.from(TABLE_NAME)
+      .select("selection_completed_at, leader_completed_at").limit(0);
+    const schemaError = stageSchemaErrorResponse(schemaReadError);
+    if (schemaError) return schemaError;
+    if (schemaReadError) return NextResponse.json({ error: "게임 DB 연결을 확인할 수 없습니다. 잠시 후 다시 시도해 주세요." }, { status: 503 });
+
     const { data, error } = await config.supabase
       .from(TABLE_NAME)
       .insert({
         project: PROJECT_NAME,
         team_name: teamName,
+        // Use the same clock as stage validation, not the database default clock.
+        created_at: new Date().toISOString(),
         status: "playing",
         hint_count: 0,
         answer_count: 0,
       })
-      .select(
-        "id, project, team_name, status, hint_count, answer_count, completed_at, created_at",
-      )
+      .select(RUN_FIELDS)
       .single();
 
     if (error) {
+      const schemaError = stageSchemaErrorResponse(error);
+      if (schemaError) return schemaError;
       console.error("방탈출 기록 생성 실패:", error);
       return NextResponse.json(
         { error: "게임 기록을 생성하지 못했습니다." },
@@ -193,7 +191,7 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json(
-      { run: data, runToken: signRunId(String(data.id), config.secret) },
+      { run: data, runToken: signRunId(String(data.id), config.secret), serverNow: Date.now() },
       { status: 201 },
     );
   } catch (error) {
@@ -234,77 +232,97 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const { data: current, error: readError } = await config.supabase
-      .from(TABLE_NAME)
-      .select("id, status, hint_count, answer_count, created_at")
-      .eq("id", runId)
-      .eq("project", PROJECT_NAME)
-      .single();
-
-    if (readError || !current) {
-      console.error("방탈출 기록 조회 실패:", readError);
-      return NextResponse.json(
-        { error: "게임 기록을 찾을 수 없습니다." },
-        { status: 404 },
-      );
-    }
-
-    if (current.status === "completed" || current.status === "timeout") {
-      return NextResponse.json({ run: current });
-    }
-
-    const now = new Date();
-    const startedAt = new Date(current.created_at).getTime();
-    if (!Number.isFinite(startedAt)) {
-      console.error("방탈출 기록의 시작 시각이 올바르지 않습니다:", current.id);
-      return NextResponse.json(
-        { error: "게임 시작 시각을 확인할 수 없습니다." },
-        { status: 500 },
-      );
-    }
-
-    const hasTimedOut =
-      now.getTime() - startedAt >= EXAM_DURATION_SECONDS * 1000;
-    const status: RunStatus = hasTimedOut ? "timeout" : input.status;
-    const completedAt = status === "playing" ? null : new Date().toISOString();
-    const { data, error } = await config.supabase
-      .from(TABLE_NAME)
-      .update({
-        status,
-        completed_at: completedAt,
-        hint_count: Math.max(current.hint_count ?? 0, input.hintCount),
-        answer_count: Math.max(current.answer_count ?? 0, input.answerCount),
-      })
-      .eq("id", runId)
-      .eq("project", PROJECT_NAME)
-      .eq("status", "playing")
-      .select(
-        "id, project, team_name, status, hint_count, answer_count, completed_at, created_at",
-      )
-      .maybeSingle();
-
-    if (error) {
-      console.error("방탈출 기록 수정 실패:", error);
-      return NextResponse.json(
-        { error: "게임 기록을 저장하지 못했습니다." },
-        { status: 500 },
-      );
-    }
-
-    if (!data) {
-      const { data: latest } = await config.supabase
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const { data: current, error: readError } = await config.supabase
         .from(TABLE_NAME)
-        .select(
-          "id, project, team_name, status, hint_count, answer_count, completed_at, created_at",
-        )
+        .select(RUN_FIELDS)
         .eq("id", runId)
         .eq("project", PROJECT_NAME)
         .single();
 
-      return NextResponse.json({ run: latest ?? current });
-    }
+      if (readError || !current) {
+        const schemaError = stageSchemaErrorResponse(readError);
+        if (schemaError) return schemaError;
+        console.error("방탈출 기록 조회 실패:", readError);
+        return NextResponse.json(
+          { error: "게임 기록을 찾을 수 없습니다." },
+          { status: 404 },
+        );
+      }
 
-    return NextResponse.json({ run: data });
+      if (current.status === "completed" || current.status === "timeout") {
+        return NextResponse.json({ run: current, serverNow: Date.now() });
+      }
+
+      const now = new Date();
+      const startedAt = new Date(current.created_at).getTime();
+      if (!Number.isFinite(startedAt)) {
+        console.error("방탈출 기록의 시작 시각이 올바르지 않습니다:", current.id);
+        return NextResponse.json(
+          { error: "게임 시작 시각을 확인할 수 없습니다." },
+          { status: 500 },
+        );
+      }
+
+      const hasTimedOut =
+        now.getTime() - startedAt >= EXAM_DURATION_SECONDS * 1000;
+      const isSubmission = input.stage !== undefined;
+      if (!hasTimedOut && isSubmission) {
+        const validationError = validateStageSubmission(input.stage, input.code, current.selection_completed_at);
+        if (validationError) return NextResponse.json({ error: validationError }, { status: 400 });
+        const prior = input.stage === "selection" ? current.selection_completed_at : current.leader_completed_at;
+        if (prior) return NextResponse.json({ run: current, serverNow: Date.now() });
+      }
+      if (!hasTimedOut && !isSubmission && input.status === "completed") {
+        return NextResponse.json({ error: "리더 인증 코드를 제출해 주세요." }, { status: 400 });
+      }
+      const status: RunStatus = hasTimedOut ? "timeout"
+        : isSubmission && input.stage === "leader" ? "completed" : "playing";
+      const completedAt = status === "playing" ? null : status === "timeout"
+        ? new Date(startedAt + EXAM_DURATION_SECONDS * 1000).toISOString() : now.toISOString();
+      let update = config.supabase
+        .from(TABLE_NAME)
+        .update({
+          status,
+          elapsed_tm: completedAt,
+          hint_count: Math.max(current.hint_count ?? 0, input.hintCount),
+          answer_count: Math.max(current.answer_count ?? 0, input.answerCount),
+          ...(!hasTimedOut && isSubmission ? {
+            [input.stage === "selection" ? "selection_completed_at" : "leader_completed_at"]: now.toISOString(),
+          } : {}),
+        })
+        .eq("id", runId)
+        .eq("project", PROJECT_NAME)
+        .eq("status", "playing");
+      update = current.hint_count === null
+        ? update.is("hint_count", null) : update.eq("hint_count", current.hint_count);
+      update = current.answer_count === null
+        ? update.is("answer_count", null) : update.eq("answer_count", current.answer_count);
+      // Compare-and-set prevents repeat submissions from moving a pass time.
+      if (!hasTimedOut && isSubmission) {
+        update = update.is(input.stage === "selection" ? "selection_completed_at" : "leader_completed_at", null);
+        if (input.stage === "leader") update = update.not("selection_completed_at", "is", null);
+      }
+      const { data, error } = await update
+        .select(RUN_FIELDS)
+        .maybeSingle();
+
+      if (error) {
+        const schemaError = stageSchemaErrorResponse(error);
+        if (schemaError) return schemaError;
+        console.error("방탈출 기록 수정 실패:", error);
+        return NextResponse.json(
+          { error: "게임 기록을 저장하지 못했습니다." },
+          { status: 500 },
+        );
+      }
+
+      if (data) {
+        return NextResponse.json({ run: data, serverNow: Date.now() });
+      }
+      // Another request changed the counters/stage. Re-read before merging again.
+    }
+    return NextResponse.json({ error: "다른 요청과 기록 저장이 겹쳤습니다. 다시 시도해 주세요." }, { status: 409 });
   } catch (error) {
     console.error("방탈출 기록 수정 API 오류:", error);
     return NextResponse.json(

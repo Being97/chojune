@@ -2,20 +2,24 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { EXAM_DURATION_SECONDS } from "@/lib/space-exam";
+import { stageSchemaErrorResponse } from "@/lib/space-exam-schema";
+import { readAllExamPages } from "@/lib/space-exam-pages";
 
 const PROJECT_NAME = "우주비행사 선발시험";
 const TABLE_NAME = "escape_game_runs";
+const ADMIN_FIELDS = "id, team_name, status, hint_count, answer_count, elapsed_tm, created_at, selection_completed_at, leader_completed_at";
+// Server-only desk password, explicitly fixed for this event.
+const ADMIN_PASSWORD = "7979";
 
 function getServerConfig() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const secret =
     process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const adminPassword = process.env.ASTRONAUT_SELECTION_ADMIN_PASSWORD;
 
-  if (!url || !secret || !adminPassword) return null;
+  if (!url || !secret) return null;
 
   return {
-    adminPassword,
+    adminPassword: ADMIN_PASSWORD,
     supabase: createClient(url, secret, {
       auth: { persistSession: false, autoRefreshToken: false },
     }),
@@ -35,7 +39,7 @@ function isAuthorized(request: Request, expectedPassword: string) {
 
 function configErrorResponse() {
   return NextResponse.json(
-    { error: "관리자 서버 환경 변수가 설정되지 않았습니다." },
+    { error: "Supabase 서버 연결 환경 변수가 설정되지 않았습니다." },
     { status: 500 },
   );
 }
@@ -54,12 +58,14 @@ function mapRun(run: {
   hint_count: number | null;
   answer_count: number | null;
   created_at: string;
-  completed_at: string | null;
+  elapsed_tm: string | null;
+  selection_completed_at: string | null;
+  leader_completed_at: string | null;
 }) {
   const startedAt = new Date(run.created_at).getTime();
-  const endedAt = run.completed_at
-    ? new Date(run.completed_at).getTime()
-    : Date.now();
+  const endedAt = run.status === "playing" ? Date.now()
+    : run.status === "timeout" ? startedAt + EXAM_DURATION_SECONDS * 1000
+    : Date.parse(run.leader_completed_at ?? run.elapsed_tm ?? run.selection_completed_at ?? run.created_at);
 
   return {
     id: String(run.id),
@@ -68,6 +74,8 @@ function mapRun(run: {
     hintCount: run.hint_count ?? 0,
     answerCount: run.answer_count ?? 0,
     createdAt: run.created_at,
+    selectionCompletedAt: run.selection_completed_at,
+    leaderCompletedAt: run.leader_completed_at,
     durationSeconds:
       Number.isFinite(startedAt) && Number.isFinite(endedAt)
         ? Math.max(0, Math.floor((endedAt - startedAt) / 1000))
@@ -83,16 +91,17 @@ export async function GET(request: Request) {
       return unauthorizedResponse();
     }
 
-    const { data, error } = await config.supabase
+    const { data, error } = await readAllExamPages((from, to) => config.supabase
       .from(TABLE_NAME)
-      .select(
-        "id, team_name, status, hint_count, answer_count, completed_at, created_at",
-      )
+      .select(ADMIN_FIELDS, { count: "exact" })
       .eq("project", PROJECT_NAME)
       .order("created_at", { ascending: false })
-      .limit(500);
+      .order("id", { ascending: false })
+      .range(from, to));
 
     if (error) {
+      const schemaError = stageSchemaErrorResponse(error);
+      if (schemaError) return schemaError;
       console.error("관리자 기록 조회 실패:", error);
       return NextResponse.json(
         { error: "게임 기록을 불러오지 못했습니다." },
@@ -101,7 +110,7 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json(
-      { runs: (data ?? []).map(mapRun) },
+      { runs: (data ?? []).map(mapRun), serverNow: Date.now() },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
@@ -132,14 +141,14 @@ export async function PATCH(request: Request) {
 
     const { data: current, error: readError } = await config.supabase
       .from(TABLE_NAME)
-      .select(
-        "id, team_name, status, hint_count, answer_count, completed_at, created_at",
-      )
+      .select(ADMIN_FIELDS)
       .eq("id", id)
       .eq("project", PROJECT_NAME)
       .single();
 
     if (readError || !current) {
+      const schemaError = stageSchemaErrorResponse(readError);
+      if (schemaError) return schemaError;
       return NextResponse.json(
         { error: "게임 기록을 찾을 수 없습니다." },
         { status: 404 },
@@ -159,13 +168,12 @@ export async function PATCH(request: Request) {
 
     const { data, error } = await config.supabase
       .from(TABLE_NAME)
-      .update({ status, completed_at: now.toISOString() })
+      .update({ status, elapsed_tm: hasTimedOut && Number.isFinite(startedAt)
+        ? new Date(startedAt + EXAM_DURATION_SECONDS * 1000).toISOString() : now.toISOString() })
       .eq("id", id)
       .eq("project", PROJECT_NAME)
       .eq("status", "playing")
-      .select(
-        "id, team_name, status, hint_count, answer_count, completed_at, created_at",
-      )
+      .select(ADMIN_FIELDS)
       .maybeSingle();
 
     if (error) {

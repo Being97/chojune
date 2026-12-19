@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import EventHeader from "@/app/astronaut-selection/components/EventHeader";
-import { formatTime } from "@/lib/space-exam";
+import AdminExamAlarm from "@/app/astronaut-selection/components/AdminExamAlarm";
+import { formatTime, getServerClockOffset } from "@/lib/space-exam";
 
 type RunStatus = "playing" | "completed" | "timeout";
 
@@ -15,6 +16,8 @@ interface AdminRun {
   answerCount: number;
   createdAt: string;
   durationSeconds: number;
+  selectionCompletedAt: string | null;
+  leaderCompletedAt: string | null;
 }
 
 const ADMIN_SESSION_KEY = "chojune-astronaut-admin-password";
@@ -22,7 +25,7 @@ const ADMIN_API = "/api/astronaut-selection/admin/runs";
 
 const statusLabel: Record<RunStatus, string> = {
   playing: "진행 중",
-  completed: "선발 완료",
+  completed: "진행 종료",
   timeout: "시간 종료",
 };
 
@@ -43,6 +46,7 @@ async function requestAdmin(
     run?: AdminRun;
     deletedCount?: number;
     error?: string;
+    serverNow?: number;
   };
 
   if (!response.ok) {
@@ -51,7 +55,7 @@ async function requestAdmin(
     throw error;
   }
 
-  return data;
+  return { ...data, serverClockOffsetMs: getServerClockOffset(data.serverNow) };
 }
 
 export default function AdminPage() {
@@ -63,10 +67,12 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionId, setActionId] = useState<string | null>(null);
+  const [serverClockOffsetMs, setServerClockOffsetMs] = useState(0);
 
   const loadRuns = async (adminPassword: string) => {
     const data = await requestAdmin(adminPassword);
     setRuns(data.runs ?? []);
+    setServerClockOffsetMs(data.serverClockOffsetMs);
     setError("");
   };
 
@@ -173,7 +179,7 @@ export default function AdminPage() {
   };
 
   const completeNow = async (run: AdminRun) => {
-    if (!window.confirm(`${run.teamName} 팀을 완료 처리할까요?`)) return;
+    if (!window.confirm(`${run.teamName} 팀의 진행을 종료할까요? 인증하지 않은 단계의 통과 기록은 추가하지 않습니다.`)) return;
 
     setActionId(run.id);
     setError("");
@@ -308,11 +314,14 @@ export default function AdminPage() {
         </p>
       )}
 
-      <section className="grid gap-3 py-7 sm:grid-cols-2 lg:grid-cols-4">
+      <AdminExamAlarm runs={runs} serverClockOffsetMs={serverClockOffsetMs} />
+
+      <section className="grid gap-3 py-7 sm:grid-cols-2 lg:grid-cols-5">
         {[
           ["전체 지원팀", runs.length, "text-white"],
           ["진행 중", runs.filter((item) => item.status === "playing").length, "text-emerald-300"],
-          ["선발 완료", runs.filter((item) => item.status === "completed").length, "text-cyan-300"],
+          ["선발시험 통과", runs.filter((item) => item.selectionCompletedAt).length, "text-cyan-300"],
+          ["리더 인증", runs.filter((item) => item.leaderCompletedAt).length, "text-violet-300"],
           ["시간 종료", runs.filter((item) => item.status === "timeout").length, "text-rose-300"],
         ].map(([label, value, color]) => (
           <div key={String(label)} className="event-glass rounded-2xl p-5">
@@ -350,6 +359,7 @@ export default function AdminPage() {
               <tr>
                 <th className="px-7 py-4">팀 이름</th>
                 <th className="px-4 py-4">상태</th>
+                <th className="px-4 py-4">인증 단계</th>
                 <th className="px-4 py-4">경과 시간</th>
                 <th className="px-4 py-4">힌트</th>
                 <th className="px-4 py-4">정답</th>
@@ -377,6 +387,11 @@ export default function AdminPage() {
                       {statusLabel[run.status]}
                     </span>
                   </td>
+                  <td className="px-4 py-5 text-xs">
+                    <strong className={run.leaderCompletedAt ? "text-violet-200" : run.selectionCompletedAt ? "text-cyan-200" : "text-slate-500"}>{run.leaderCompletedAt ? "리더 인증 완료" : run.selectionCompletedAt ? "선발시험 통과" : "선발시험 도전"}</strong>
+                    {run.selectionCompletedAt && <span className="mt-1 block text-slate-400">선발 {new Date(run.selectionCompletedAt).toLocaleTimeString("ko-KR", { hour12: false, timeZone: "Asia/Seoul" })}</span>}
+                    {run.leaderCompletedAt && <span className="mt-1 block text-slate-400">리더 {new Date(run.leaderCompletedAt).toLocaleTimeString("ko-KR", { hour12: false, timeZone: "Asia/Seoul" })}</span>}
+                  </td>
                   <td className="px-4 py-5 font-mono font-bold text-white">{formatTime(run.durationSeconds)}</td>
                   <td className="px-4 py-5 font-bold text-amber-300">{run.hintCount}</td>
                   <td className="px-4 py-5 font-bold text-rose-300">{run.answerCount}</td>
@@ -387,7 +402,7 @@ export default function AdminPage() {
                         disabled={actionId !== null}
                         className="mr-4 text-xs font-bold text-cyan-300 hover:text-cyan-200 disabled:opacity-40"
                       >
-                        {actionId === run.id ? "처리 중…" : "완료 처리"}
+                        {actionId === run.id ? "처리 중…" : "진행 종료"}
                       </button>
                     )}
                     <button
@@ -402,7 +417,7 @@ export default function AdminPage() {
               ))}
               {visibleRuns.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-7 py-16 text-center text-slate-600">
+                  <td colSpan={7} className="px-7 py-16 text-center text-slate-600">
                     해당 상태의 Supabase 기록이 없습니다.
                   </td>
                 </tr>

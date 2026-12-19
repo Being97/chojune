@@ -69,14 +69,14 @@ export default function NextEntryNumber() {
 
           {expanded && (
             <div id="entry-number-controls" className="mt-3">
-                  <form onSubmit={(event) => { event.preventDefault(); save(Number(draft)); }}>
-                    <label htmlFor="next-entry-number" className="mb-2 block text-xs font-bold text-slate-400">입장 번호 직접 설정</label>
-                    <div className="flex gap-2">
-                      <input id="next-entry-number" type="number" inputMode="numeric" min={1} max={MAX_NUMBER} step={1} required value={draft} onChange={(event) => setDraft(event.target.value)} className={inputClass} />
-                      <button type="submit" className="shrink-0 rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-bold text-white transition hover:bg-white/10">적용</button>
-                    </div>
-                  </form>
-                  <p className="mt-2 text-center text-[10px] text-slate-500">이 브라우저에 자동 저장됩니다</p>
+              <form onSubmit={(event) => { event.preventDefault(); save(Number(draft)); }}>
+                <label htmlFor="next-entry-number" className="mb-2 block text-xs font-bold text-slate-400">입장 번호 직접 설정</label>
+                <div className="flex gap-2">
+                  <input id="next-entry-number" type="number" inputMode="numeric" min={1} max={MAX_NUMBER} step={1} required value={draft} onChange={(event) => setDraft(event.target.value)} className={inputClass} />
+                  <button type="submit" className="shrink-0 rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-bold text-white transition hover:bg-white/10">적용</button>
+                </div>
+              </form>
+              <p className="mt-2 text-center text-[10px] text-slate-500">이 브라우저에 자동 저장됩니다</p>
             </div>
           )}
           {error && <p role="alert" className="mt-2 text-xs leading-5 text-rose-300">{error}</p>}
