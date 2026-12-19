@@ -86,6 +86,10 @@ test("API: server validates both stages, preserves first pass, prevents replay r
     const racing = await Promise.all([2, 1].map(hintCount => api.PATCH(request({ ...base, hintCount }))));
     assert.ok(racing.every(response => response.status === 200));
     assert.equal(rows[0].hint_count, 2, "a delayed lower counter must not overwrite the larger one");
+    const manyHints = await api.PATCH(request({ ...base, hintCount: 101 }));
+    assert.equal(manyHints.status, 200, "multi-step hint usage must not fail at the previous 100-hint cap");
+    assert.equal(rows[0].hint_count, 101);
+    assert.equal((await api.PATCH(request({ ...base, hintCount: 10001 }))).status, 400);
     assert.equal((await api.PATCH(request({ ...base, stage: "leader", code: "ORBIT" }))).status, 400);
     assert.equal((await api.PATCH(request({ ...base, status: "completed" }))).status, 400);
     assert.equal((await api.PATCH(request({ ...base, stage: "selection", code: "WRONG" }))).status, 400);

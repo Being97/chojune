@@ -5,6 +5,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import EventHeader from "@/app/astronaut-selection/components/EventHeader";
 import LeaderInvitation from "@/app/astronaut-selection/components/LeaderInvitation";
 import { useExamAlarm } from "@/lib/use-exam-alarm";
+import { hintUsageKey, openedHintCount } from "@/lib/space-exam-hints";
 import {
   CURRENT_SESSION_KEY,
   EXAM_DURATION_SECONDS,
@@ -19,7 +20,8 @@ import {
 
 interface HintLookupResult {
   code: string;
-  hint: string;
+  hints: { number: number; content: string }[];
+  totalHints: number;
   answer?: string;
 }
 
@@ -113,6 +115,7 @@ export default function SpaceExamPage() {
   const [hydrated, setHydrated] = useState(false);
   const [hintCode, setHintCode] = useState("");
   const [hintResult, setHintResult] = useState<HintLookupResult | null>(null);
+  const nextHintNumber = (hintResult?.hints.at(-1)?.number ?? 0) + 1;
   const [hintError, setHintError] = useState("");
   const [hintLoading, setHintLoading] = useState<"hint" | "answer" | null>(null);
   const [starting, setStarting] = useState(false);
@@ -264,7 +267,7 @@ export default function SpaceExamPage() {
     }
   };
 
-  const requestHintContent = async (type: "hint" | "answer") => {
+  const requestHintContent = async (type: "hint" | "answer", hintNumber = 1) => {
     if (!session || session.status !== "playing" || hintLoading) return;
     if (getSessionRemainingSeconds(session) === 0) { expireSession(session); return; }
 
@@ -274,11 +277,13 @@ export default function SpaceExamPage() {
       return;
     }
 
-    const warning =
-      type === "hint"
-        ? "힌트를 확인하면 사용 횟수에 기록됩니다. 관제센터에 요청할까요?"
-        : "정답을 확인하면 사용 횟수에 기록됩니다. 확인할까요?";
-    if (!window.confirm(warning)) return;
+    const key = type === "hint" ? hintUsageKey(code, hintNumber) : code;
+    const alreadyOpened = (type === "hint" ? session.usedHints : session.usedAnswers).includes(key);
+    if (type === "hint" && hintNumber > openedHintCount(session.usedHints, code) + 1) return;
+    const warning = type === "hint"
+      ? `힌트 ${hintNumber}을 확인하면 힌트 사용 횟수가 1회 추가됩니다. 확인할까요?`
+      : "정답을 확인하면 정답 확인 횟수가 1회 추가됩니다. 확인할까요?";
+    if (!alreadyOpened && !window.confirm(warning)) return;
     if (getSessionRemainingSeconds(session) === 0) { expireSession(session); return; }
 
     setHintLoading(type);
@@ -288,9 +293,9 @@ export default function SpaceExamPage() {
       const response = await fetch("/api/notion/astronaut-hints", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, reveal: type }),
+        body: JSON.stringify({ code, reveal: type, ...(type === "hint" ? { hintNumber } : {}) }),
       });
-      const data = (await response.json()) as { content?: string; error?: string };
+      const data = (await response.json()) as { content?: string; error?: string; totalHints?: number; hintNumber?: number };
       if (!response.ok || !data.content) throw new Error(data.error || "내용을 찾을 수 없습니다.");
 
       // A delayed hint response must not revive an ended game.
@@ -298,22 +303,26 @@ export default function SpaceExamPage() {
       if (!latest || latest.status !== "playing") return;
       if (getSessionRemainingSeconds(latest) === 0) { expireSession(latest); return; }
 
-      setHintResult((current) =>
-        type === "hint"
-          ? { code, hint: data.content! }
-          : {
-              code,
-              hint: current?.code === code ? current.hint : "",
-              answer: data.content,
-            },
-      );
+      if (type === "hint" && data.hintNumber !== hintNumber) throw new Error("힌트 번호를 확인하지 못했습니다. 다시 시도해 주세요.");
+
+      setHintResult((current) => {
+        const previous = current?.code === code ? current : undefined;
+        const hints = previous?.hints ?? [];
+        return {
+          code,
+          hints: type === "hint" ? [...hints.filter(hint => hint.number !== hintNumber),
+            { number: hintNumber, content: data.content! }].sort((a, b) => a.number - b.number) : hints,
+          totalHints: data.totalHints ?? previous?.totalHints ?? 1,
+          answer: type === "answer" ? data.content : previous?.answer,
+        };
+      });
 
       const used = type === "hint" ? latest.usedHints : latest.usedAnswers;
-      if (!used.includes(code)) {
+      if (!used.includes(key)) {
         const updated: ExamSession = {
           ...latest,
-          usedHints: type === "hint" ? [...latest.usedHints, code] : latest.usedHints,
-          usedAnswers: type === "answer" ? [...latest.usedAnswers, code] : latest.usedAnswers,
+          usedHints: type === "hint" ? [...latest.usedHints, key] : latest.usedHints,
+          usedAnswers: type === "answer" ? [...latest.usedAnswers, key] : latest.usedAnswers,
         };
         upsertSession(updated);
         setSession(updated);
@@ -325,7 +334,6 @@ export default function SpaceExamPage() {
       }
     } catch (error) {
       setHintError(error instanceof Error ? error.message : "내용을 불러오지 못했습니다.");
-      if (type === "hint") setHintResult(null);
     } finally {
       setHintLoading(null);
     }
@@ -475,6 +483,7 @@ export default function SpaceExamPage() {
                   <form onSubmit={submitHintCode} className="mt-6">
                     <input
                       value={hintCode}
+                      disabled={hintLoading !== null}
                       onChange={(event) => {
                         setHintCode(event.target.value.slice(0, 20));
                         setHintError("");
@@ -501,14 +510,21 @@ export default function SpaceExamPage() {
                         <span className="text-xs font-bold tracking-widest text-slate-500">CODE {hintResult.code}</span>
                         <span className="rounded-full bg-emerald-300/10 px-3 py-1 text-[10px] font-bold text-emerald-300">연결 완료</span>
                       </div>
-                      <div className="rounded-2xl border border-amber-300/20 bg-amber-300/10 p-5 text-sm leading-7 text-amber-50">
-                        <strong className="mb-2 block text-xs text-amber-300">관제센터 힌트</strong>
-                        {hintResult.hint}
-                      </div>
+                      {hintResult.hints.map(hint => (
+                        <div key={hint.number} className="rounded-2xl border border-amber-300/20 bg-amber-300/10 p-5 text-sm leading-7 text-amber-50">
+                          <strong className="mb-2 block text-xs text-amber-300">{hintResult.totalHints > 1 ? `관제센터 힌트 ${hint.number}` : "관제센터 힌트"}</strong>
+                          <p className="whitespace-pre-wrap break-words">{hint.content}</p>
+                        </div>
+                      ))}
+                      {hintResult.hints.length > 0 && nextHintNumber <= hintResult.totalHints && (
+                        <button type="button" disabled={hintLoading !== null} onClick={() => void requestHintContent("hint", nextHintNumber)} className="w-full rounded-2xl border border-amber-300/30 bg-amber-300/10 px-5 py-3 text-sm font-bold text-amber-200 transition hover:bg-amber-300/20 disabled:cursor-wait disabled:opacity-60">
+                          {hintLoading === "hint" ? "관제센터 연결 중…" : `다음 힌트 ${nextHintNumber} 보기`}
+                        </button>
+                      )}
                       {hintResult.answer ? (
                         <div className="rounded-2xl border border-rose-300/20 bg-rose-300/10 p-5 text-sm leading-7 text-rose-50">
                           <strong className="mb-2 block text-xs text-rose-300">미션 정답</strong>
-                          {hintResult.answer}
+                          <p className="whitespace-pre-wrap break-words">{hintResult.answer}</p>
                         </div>
                       ) : (
                         <button
