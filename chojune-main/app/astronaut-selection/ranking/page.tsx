@@ -81,8 +81,8 @@ export default function RankingPage() {
         <div className="min-w-0">
           {error && <div role="alert" className="mb-5 rounded-2xl border border-rose-300/20 bg-rose-300/10 p-4 text-center text-sm font-bold text-rose-200">{error}</div>}
           <div className="grid items-start gap-6 md:grid-cols-2">
-            <StageRankingBoard title="우주비행사 선발시험 결과" label="ASTRONAUT SELECTION" description="시험 시작부터 1차 인증까지 소요 시간이 짧은 순서입니다." runs={ranked} loading={loading} />
             <StageRankingBoard title="우주개척단 리더" label="SPACE PIONEER LEADERS" description="시험 시작부터 리더 인증까지 소요 시간이 짧은 순서입니다." runs={leaders} loading={loading} leader />
+            <StageRankingBoard title="우주비행사 선발시험 결과" label="ASTRONAUT SELECTION" description="시험 시작부터 1차 인증까지 소요 시간이 짧은 순서입니다." runs={ranked} loading={loading} />
           </div>
         </div>
 

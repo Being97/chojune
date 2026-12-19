@@ -132,6 +132,13 @@ test("API: server validates both stages, preserves first pass, prevents replay r
     assert.equal(fullBoard.selectionRuns[0].id, "1202", "fastest team beyond the first page must rank first");
     assert.equal(fullBoard.selectionRuns.length, 1201);
     const admin = compile("../app/api/astronaut-selection/admin/runs/route.ts", imports);
+    const beforeAuth = rows.length;
+    assert.equal((await admin.POST(new Request("http://unit.test/admin", { method: "POST" }))).status, 401);
+    assert.equal((await admin.POST(new Request("http://unit.test/admin", { method: "POST", headers: { Authorization: "Bearer invalid" } }))).status, 401);
+    const verified = await admin.POST(new Request("http://unit.test/admin", { method: "POST", headers: { Authorization: "Bearer 7979" } }));
+    assert.equal(verified.status, 200);
+    assert.equal((await verified.json()).authorized, true);
+    assert.equal(rows.length, beforeAuth, "password verification must not create game records");
     const adminResponse = await admin.GET(new Request("http://unit.test/admin", { headers: { Authorization: "Bearer 7979" } }));
     assert.equal((await adminResponse.json()).runs.length, 1202, "admin must include all teams, not only the latest 500");
   } finally {

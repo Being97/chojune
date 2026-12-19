@@ -51,6 +51,12 @@ function unauthorizedResponse() {
   );
 }
 
+// Password verification only. Does not read, create or modify game records.
+export async function POST(request: Request) {
+  if (!isAuthorized(request, ADMIN_PASSWORD)) return unauthorizedResponse();
+  return NextResponse.json({ authorized: true }, { headers: { "Cache-Control": "no-store" } });
+}
+
 function mapRun(run: {
   id: number | string;
   team_name: string;
