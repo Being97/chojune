@@ -586,7 +586,15 @@ export default function SpaceExamPage() {
               </div>
             )}
             <p className="mt-3 text-slate-400"><strong className="text-white">{session.teamName}</strong> 팀의 도전 기록이 저장되었습니다.</p>
-            {session.selectionCompletedAt && <p className="mt-4 rounded-xl bg-emerald-300/10 p-4 text-sm font-bold text-emerald-200">우주비행사 선발시험 통과 기록은 유지됩니다.{session.leaderCompletedAt ? " 리더 인증까지 완료했습니다." : " 리더 미션은 완료하지 못했습니다."}</p>}
+            {session.status === "completed" && session.leaderCompletedAt ? (
+              <div className="mt-6 space-y-4 rounded-2xl border border-amber-200/20 bg-gradient-to-br from-amber-200/10 to-transparent p-5 text-left text-sm leading-7 text-slate-300 sm:p-6">
+                <p>마침내 빛을 밝혀냈군.<br />작은 단서에서 길을 찾고, 끝까지 포기하지 않은 자네의 모습을 똑똑히 지켜보았네.</p>
+                <p><strong className="font-bold text-amber-100">우주개척단의 리더가 된 것을 진심으로 축하하네.</strong><br />이제 낯선 별에서 마주할 수많은 선택 앞에서도, 오늘처럼 동료들과 함께 나아가 주게.</p>
+                <p>새로운 세상을 향한 여정을 자네에게 맡기겠네.<br /><span className="font-bold text-amber-200">앞으로 잘 부탁하네, 우주개척단의 리더여.</span></p>
+              </div>
+            ) : session.selectionCompletedAt ? (
+              <p className="mt-4 rounded-xl bg-emerald-300/10 p-4 text-sm font-bold text-emerald-200">우주비행사 선발시험 통과 기록은 유지됩니다. 리더 미션은 완료하지 못했습니다.</p>
+            ) : null}
             {message && <p className="mt-5 rounded-xl bg-rose-400/10 px-4 py-3 text-sm font-bold text-rose-300">{message}</p>}
             <div className="mt-8 grid grid-cols-3 gap-2">
               <div className="rounded-2xl bg-white/5 p-4"><span className="block text-[10px] font-bold text-slate-500">기록</span><strong className="mt-1 block text-lg text-white">{formatTime(getDurationSeconds(session))}</strong></div>
