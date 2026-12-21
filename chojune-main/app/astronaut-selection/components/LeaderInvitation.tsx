@@ -44,6 +44,7 @@ export default function LeaderInvitation({ onDismiss }: { onDismiss: () => void 
           <blockquote className="rounded-2xl border border-amber-200/20 bg-gradient-to-br from-amber-200/10 to-transparent px-5 py-5 text-center text-base font-bold leading-8 text-amber-100 sm:text-lg">빛을 밝히는 자만이<br className="sm:hidden" /> 그 자격을 얻을 수 있다.</blockquote>
           <p className="pt-1 font-medium text-slate-200">행운을 빌지, 미래의 리더여.</p>
         </div>
+        <p className="absolute bottom-2 right-3 text-[9px] font-medium tracking-wide text-slate-500 sm:bottom-3 sm:right-4">문제번호 0007</p>
       </div>
     </dialog>
   );

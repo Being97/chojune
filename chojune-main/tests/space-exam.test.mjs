@@ -74,13 +74,13 @@ test("corrupted local storage does not crash restoring sessions", () => {
 
 test("selection accepts EDEN with whitespace and case normalization", () => {
   assert.equal(validateStageSubmission("selection", " eden ", null), null);
-  assert.ok(validateStageSubmission("selection", "ORBIT", null));
+  assert.ok(validateStageSubmission("selection", "UNITY", null));
   assert.ok(validateStageSubmission("unknown", "EDEN", null));
 });
 
 test("leader requires selection first and checks its own code", () => {
-  assert.ok(validateStageSubmission("leader", "ORBIT", null));
-  assert.equal(validateStageSubmission("leader", " orbit ", iso(10)), null);
+  assert.ok(validateStageSubmission("leader", "UNITY", null));
+  assert.equal(validateStageSubmission("leader", " unity ", iso(10)), null);
   assert.ok(validateStageSubmission("leader", "EDEN", iso(10)));
 });
 

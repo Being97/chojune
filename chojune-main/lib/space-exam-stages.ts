@@ -40,7 +40,7 @@ export function getStageRanking(runs: StageRun[], stage: ExamStage) {
 export function validateStageSubmission(stage: unknown, code: unknown, selectionCompletedAt: string | null) {
   if (stage !== "selection" && stage !== "leader") return "올바른 인증 단계를 선택해 주세요.";
   if (stage === "leader" && !selectionCompletedAt) return "먼저 선발시험 인증을 통과해 주세요.";
-  const expected = stage === "selection" ? "EDEN" : "ORBIT";
+  const expected = stage === "selection" ? "EDEN" : "UNITY";
   if (typeof code !== "string" || code.trim().toUpperCase() !== expected) return "인증 코드가 일치하지 않습니다.";
   return null;
 }

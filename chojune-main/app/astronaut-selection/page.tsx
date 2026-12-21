@@ -478,7 +478,7 @@ export default function SpaceExamPage() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-300">Hint code access</p>
                   <h3 className="mt-1 text-2xl font-black text-white">힌트코드 입력</h3>
                   <p className="mt-3 break-keep text-sm leading-6 text-slate-400">
-                    문제지에서 확인한 힌트코드를 입력하면 해당 미션의 힌트를 요청할 수 있습니다.
+                    문제 번호를 입력하면 힌트와 정답을 확인할 수 있습니다 (예: 0001)
                   </p>
                   <form onSubmit={submitHintCode} className="mt-6">
                     <input

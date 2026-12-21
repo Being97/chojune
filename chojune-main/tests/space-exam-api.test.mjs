@@ -90,7 +90,7 @@ test("API: server validates both stages, preserves first pass, prevents replay r
     assert.equal(manyHints.status, 200, "multi-step hint usage must not fail at the previous 100-hint cap");
     assert.equal(rows[0].hint_count, 101);
     assert.equal((await api.PATCH(request({ ...base, hintCount: 10001 }))).status, 400);
-    assert.equal((await api.PATCH(request({ ...base, stage: "leader", code: "ORBIT" }))).status, 400);
+    assert.equal((await api.PATCH(request({ ...base, stage: "leader", code: "UNITY" }))).status, 400);
     assert.equal((await api.PATCH(request({ ...base, status: "completed" }))).status, 400);
     assert.equal((await api.PATCH(request({ ...base, stage: "selection", code: "WRONG" }))).status, 400);
     const passed = await api.PATCH(request({ ...base, stage: "selection", code: " eden " }));
@@ -102,7 +102,7 @@ test("API: server validates both stages, preserves first pass, prevents replay r
     assert.equal(first.leader_completed_at, null);
     const replay = await api.PATCH(request({ ...base, stage: "selection", code: "EDEN" }));
     assert.equal((await replay.json()).run.selection_completed_at, first.selection_completed_at);
-    const leader = await api.PATCH(request({ ...base, stage: "leader", code: " orbit " }));
+    const leader = await api.PATCH(request({ ...base, stage: "leader", code: " unity " }));
     const finished = (await leader.json()).run;
     assert.equal(finished.status, "completed");
     assert.ok(finished.leader_completed_at);
@@ -119,7 +119,7 @@ test("API: server validates both stages, preserves first pass, prevents replay r
     const secondPass = await api.PATCH(request({ ...secondBase, stage: "selection", code: "EDEN" }));
     const secondTime = (await secondPass.json()).run.selection_completed_at;
     rows[1].created_at = new Date(Date.now() - 1800001).toISOString();
-    const expired = await api.PATCH(request({ ...secondBase, stage: "leader", code: "ORBIT" }));
+    const expired = await api.PATCH(request({ ...secondBase, stage: "leader", code: "UNITY" }));
     const expiredRun = (await expired.json()).run;
     assert.equal(expiredRun.status, "timeout");
     assert.equal(expiredRun.selection_completed_at, secondTime);
