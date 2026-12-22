@@ -30,9 +30,9 @@ export function getStageRanking(runs: StageRun[], stage: ExamStage) {
       durationSeconds: Math.floor((completed - started) / 1000),
       completedAt: new Date(completed).toISOString(),
     }];
-  }).sort((a, b) => a.durationMilliseconds - b.durationMilliseconds ||
-    a.answerCount - b.answerCount ||
+  }).sort((a, b) => a.answerCount - b.answerCount ||
     a.hintCount - b.hintCount ||
+    a.durationMilliseconds - b.durationMilliseconds ||
     Date.parse(a.completedAt) - Date.parse(b.completedAt) ||
     a.id.localeCompare(b.id, "en", { numeric: true }));
 }

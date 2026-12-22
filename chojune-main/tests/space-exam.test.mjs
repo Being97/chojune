@@ -84,12 +84,14 @@ test("leader requires selection first and checks its own code", () => {
   assert.ok(validateStageSubmission("leader", "EDEN", iso(10)));
 });
 
-test("boards rank each stage by elapsed duration, not absolute pass time or hint usage", () => {
-  const rows = [stageRun("1", 300, 500, { hint_count: 0 }), stageRun("2", 200, 600, { hint_count: 9 })];
-  assert.deepEqual(getStageRanking(rows, "selection").map(row => row.id), ["2", "1"]);
-  assert.deepEqual(getStageRanking(rows, "leader").map(row => row.id), ["1", "2"]);
-  const laterStarter = stageRun("3", 400, null, { created_at: iso(350) });
-  assert.deepEqual(getStageRanking([...rows, laterStarter], "selection").map(row => row.id), ["3", "2", "1"]);
+test("boards prefer fewer answers, then fewer hints, then faster elapsed time", () => {
+  const rows = [stageRun("1", 300, 500),
+    stageRun("2", 100, 300, { hint_count: 9 }),
+    stageRun("3", 50, 250, { answer_count: 1 })];
+  assert.deepEqual(getStageRanking(rows, "selection").map(row => row.id), ["1", "2", "3"]);
+  assert.deepEqual(getStageRanking(rows, "leader").map(row => row.id), ["1", "2", "3"]);
+  const laterStarter = stageRun("4", 400, null, { created_at: iso(350) });
+  assert.deepEqual(getStageRanking([...rows, laterStarter], "selection").map(row => row.id), ["4", "1", "2", "3"]);
 });
 
 test("later entrant test3 with 9 seconds outranks test2 with 24:16", () => {
