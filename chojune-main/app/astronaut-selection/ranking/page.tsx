@@ -81,8 +81,8 @@ export default function RankingPage() {
         <div className="min-w-0">
           {error && <div role="alert" className="mb-5 rounded-2xl border border-rose-300/20 bg-rose-300/10 p-4 text-center text-sm font-bold text-rose-200">{error}</div>}
           <div className="grid items-start gap-6 md:grid-cols-2">
-            <StageRankingBoard title="우주개척단 리더" label="SPACE PIONEER LEADERS" description="시험 시작부터 리더 인증까지 소요 시간이 짧은 순서입니다." runs={leaders} loading={loading} leader />
-            <StageRankingBoard title="우주비행사 선발시험 결과" label="ASTRONAUT SELECTION" description="시험 시작부터 1차 인증까지 소요 시간이 짧은 순서입니다." runs={ranked} loading={loading} />
+            <StageRankingBoard title="우주개척단 리더" label="SPACE PIONEER LEADERS" description="정답 확인, 힌트 사용, 리더 인증까지의 소요 시간 순으로 순위가 결정됩니다." runs={leaders} loading={loading} leader />
+            <StageRankingBoard title="우주비행사 선발시험 결과" label="ASTRONAUT SELECTION" description="정답 확인, 힌트 사용, 1차 인증까지의 소요 시간 순으로 순위가 결정됩니다." runs={ranked} loading={loading} />
           </div>
         </div>
 
@@ -91,9 +91,9 @@ export default function RankingPage() {
             <p className="text-[10px] font-bold tracking-[0.18em] text-cyan-300">SELECTION RULE</p>
             <h3 className="mt-1.5 text-base font-black text-white">순위 기준</h3>
             <ol className="mt-4 space-y-3 text-xs font-bold text-slate-300">
-              <li className="flex gap-2.5"><span className="text-cyan-300">01</span> 소요 시간이 짧을수록</li>
-              <li className="flex gap-2.5"><span className="text-rose-300">02</span> 정답 확인이 적을수록</li>
-              <li className="flex gap-2.5"><span className="text-amber-300">03</span> 힌트 사용이 적을수록</li>
+              <li className="flex gap-2.5"><span className="text-rose-300">01</span> 정답 확인이 적을수록</li>
+              <li className="flex gap-2.5"><span className="text-amber-300">02</span> 힌트 사용이 적을수록</li>
+              <li className="flex gap-2.5"><span className="text-cyan-300">03</span> 소요 시간이 짧을수록</li>
             </ol>
           </div>
           <NextEntryNumber />
